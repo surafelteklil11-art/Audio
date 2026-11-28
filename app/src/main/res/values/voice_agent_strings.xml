@@ -1,0 +1,3 @@
+<resources>
+    <string name="voice_agent_description">Optional voice controls for your phone. Reads visible accessibility labels only when you explicitly request a supported navigation action. Turn off any time in Audio or Android Accessibility settings.</string>
+</resources>

@@ -150,6 +150,7 @@ new_show_menu = '''    private fun showMenu() {
         }
         addMenuItem("◷", "Sleep Timer") { closeDrawer(); showSleepTimer() }
         addMenuItem("🚗", "Drive Mode") { toggleDriveMode(); closeDrawer() }
+        addMenuItem("✦", "AI Agent") { closeDrawer(); startActivity(Intent(this, AgentSettingsActivity::class.java)) }
         addSection("APP")
         addMenuItem("⚙", "Settings") {
             closeDrawer()

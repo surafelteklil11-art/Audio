@@ -1,0 +1,7 @@
+# Audio AI Agent — initial implementation
+
+The existing Audio application remains intact. Sidebar > AI Agent > Activate opens Android Accessibility settings. After enabling Audio AI Agent, use the floating microphone button, select Amharic or English on the settings page, and speak one supported command. The Android speech provider manages microphone access and may use the network; typed commands are available if no recognizer is installed.
+
+Supported: exact installed-app label opening, home/back, scroll on accessible screens, exact unambiguous media control clicks in selected media apps, stop agent. No general-purpose AI model, wake word, unrestricted tapping, screenshots, background recording, typing into other apps or transactions. No new internet permission or API key. The service is disabled by default; the off switch removes the overlay, cancels pending commands and disables the service. Android may require manually allowing restricted settings for sideloaded apps.
+
+Manual acceptance checks: install on Android 13; ensure Audio playback, drawer, equalizer, video and settings still work; confirm initial OFF has no overlay; enable permissions and verify overlay and bilingual command recognition; test typed fallback, unsupported commands, ambiguous controls, locked screen and original-screen mismatch; confirm turning off removes the overlay and prevents further actions. Recognition and supported accessibility controls depend on the device and target app. Build and real-device behavior must be verified before merging.

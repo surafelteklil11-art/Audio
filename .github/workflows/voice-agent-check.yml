@@ -1,0 +1,57 @@
+name: Voice Agent Build Check
+on:
+  push:
+    branches: ['feature/voice-ai-agent']
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'tools/fix_side_drawer.py'
+      - '.github/workflows/voice-agent-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate drawer integration after existing repair scripts
+        run: |
+          python3 tools/fix_vault_source.py
+          python3 tools/fix_side_drawer.py
+          python3 tools/fix_tool_pages.py
+          grep -F 'addMenuItem("✦", "AI Agent")' app/src/main/java/com/surafel/audio/MainActivity.kt
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check Android SDK 35
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          if [[ ! -f "$SDK/platforms/android-35/android.jar" || ! -x "$SDK/build-tools/35.0.0/aapt" ]]; then
+            SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$SDKMANAGER" ]]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+            "$SDKMANAGER" --sdk_root="$SDK" --install "platforms;android-35" "build-tools;35.0.0"
+          fi
+          test -f "$SDK/platforms/android-35/android.jar"
+          test -x "$SDK/build-tools/35.0.0/aapt"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Compile and build APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Verify APK identity
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='com.surafel.audio'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Audio-voice-agent-preview
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
