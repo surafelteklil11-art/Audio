@@ -557,6 +557,7 @@ class MainActivity : AppCompatActivity() {
         addMenuItem("◎", "Fingerprint · አሻራ") { closeDrawer(); startActivity(Intent(this, FingerprintActivity::class.java)) }
         addMenuItem("▦", "Checkers · ዳማ") { closeDrawer(); startActivity(Intent(this, CheckersActivity::class.java)) }
         addMenuItem("▤", "PDF Reader") { closeDrawer(); startActivity(Intent(this, PdfLibraryActivity::class.java)) }
+        addMenuItem("", "Ai Agent") { }
         addSection("APP")
         addMenuItem("⚙", "Settings") {
             closeDrawer()
