@@ -1,0 +1,63 @@
+name: Audio Full Voice Agent Build
+on:
+  push:
+    branches: ['feature/voice-ai-agent-full-audio']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-and-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify complete Audio feature set
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          src = Path("app/src/main/java/com/surafel/audio")
+          manifest = ET.parse("app/src/main/AndroidManifest.xml").getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          declared = {n.attrib[ns+"name"] for n in manifest.findall("application/activity")}
+          main = (src/"MainActivity.kt").read_text()
+          for name in ["PdfLibraryActivity","PdfReaderActivity","CheckersActivity","EthiopianCalendarActivity","FingerprintActivity","MinimalistPhoneActivity","AgentSettingsActivity","EqualizerActivity"]:
+              assert (src/(name+".kt")).is_file(), name
+              assert "."+name in declared, name
+          for name in ["PdfLibraryActivity","CheckersActivity","EthiopianCalendarActivity","FingerprintActivity","AgentSettingsActivity"]:
+              assert name+"::class.java" in main, name
+          assert (src/"video/PopupVideoService.kt").is_file()
+          assert (src/"VoiceAgentService.kt").is_file()
+          assert "1.0.323" in Path("app/build.gradle.kts").read_text()
+          PY
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Test and compile complete Audio
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Audio-full-agent-tests
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+      - name: Verify APK identity
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "versionCode='323'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Audio-1.0.323-full-agent
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

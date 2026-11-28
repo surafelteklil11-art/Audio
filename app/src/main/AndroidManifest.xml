@@ -17,6 +17,7 @@
         <intent><action android:name="android.settings.SECURITY_SETTINGS" /></intent>
         <intent><action android:name="android.settings.SETTINGS" /></intent>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
     </queries>
     <uses-permission android:name="android.permission.INTERNET" />
     <application
@@ -53,6 +54,16 @@
         <activity android:name=".WeeklyReportActivity" android:exported="false" />
         <activity android:name=".MediaActionActivity" android:exported="false" />
         <activity android:name=".AudioLibraryPageActivity" android:exported="false" />
+        <activity android:name=".AgentSettingsActivity" android:exported="false" />
+        <activity android:name=".AgentCommandActivity" android:exported="false"
+            android:taskAffinity="${applicationId}.agent.command" android:excludeFromRecents="true" />
+        <service android:name=".VoiceAgentService" android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:label="Audio AI Agent">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/voice_agent_service" />
+        </service>
+
         <receiver android:name=".WidgetActionReceiver" android:exported="false" />
         <receiver android:name=".AudioWidgetClassicProvider" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_classic" /></receiver>
         <receiver android:name=".AudioWidgetLiteProvider" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_lite" /></receiver>
