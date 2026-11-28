@@ -113,7 +113,7 @@ class VoiceAgentService : AccessibilityService() {
             return
         }
         val root = rootInActiveWindow
-        if (target == null || root?.packageName?.toString() != target) {
+        if (target == null || root == null || root.packageName?.toString() != target) {
             if (attempt < 6) handler.postDelayed({ execute(action, target, attempt + 1) }, 250)
             else { busy = false; report("Original screen unavailable; no action taken") }
             return
