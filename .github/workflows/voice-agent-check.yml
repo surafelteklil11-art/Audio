@@ -1,0 +1,37 @@
+name: Voice Agent Build Check
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'tools/fix_side_drawer.py'
+      - '.github/workflows/voice-agent-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate drawer integration after existing repair scripts
+        run: |
+          python3 tools/fix_vault_source.py
+          python3 tools/fix_side_drawer.py
+          python3 tools/fix_tool_pages.py
+          grep -F 'addMenuItem("✦", "AI Agent")' app/src/main/java/com/surafel/audio/MainActivity.kt
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - run: gradle assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Audio-voice-agent-preview
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
