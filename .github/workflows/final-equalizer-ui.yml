@@ -135,7 +135,7 @@ jobs:
                   horizontal.requestLayout()
               }
           }
-      }
+          }
 
           '''
 
