@@ -512,6 +512,7 @@ class MainActivity : AppCompatActivity() {
         }
         addMenuItem("◷", "Sleep Timer") { closeDrawer(); showSleepTimer() }
         addMenuItem("🚗", "Drive Mode") { closeDrawer(); startActivity(Intent(this, DriveModeActivity::class.java)) }
+        addMenuItem("✦", "AI Agent") { closeDrawer(); startActivity(Intent(this, AgentSettingsActivity::class.java)) }
         addSection("APP")
         addMenuItem("⚙", "Settings") {
             closeDrawer()
