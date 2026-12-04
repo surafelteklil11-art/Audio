@@ -1,97 +1,104 @@
 package com.surafel.audio
 
 import android.content.Intent
-import android.graphics.Color
+import android.os.Bundle
 import android.provider.Settings
-import android.view.View
+import android.view.Gravity
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
 
 internal object AgentPreferences {
     const val FILE = "audio_voice_agent"
     const val ENABLED = "enabled"
     const val LANGUAGE = "language"
+    const val LAST_RESULT = "last_result"
 }
 
-class AgentSettingsActivity : AudioToolPageActivity() {
+class AgentSettingsActivity : AppCompatActivity() {
     private val agentPrefs by lazy { getSharedPreferences(AgentPreferences.FILE, MODE_PRIVATE) }
     private lateinit var status: TextView
+    private lateinit var detail: TextView
+    private lateinit var history: TextView
+    private lateinit var language: TextView
+    private lateinit var orb: AgentOrb
     private lateinit var toggle: Switch
     private var updating = false
-    override fun pageTitle() = "AI Agent"
-
-    override fun buildContent(): View = contentColumn().apply {
-        addView(sectionTitle("Voice control", "Optional • no root • initial release"))
-        val controls = panel()
-        status = TextView(this@AgentSettingsActivity).apply {
-            textSize = 16f
-            setTextColor(Color.WHITE)
-        }
-        controls.addView(status)
-        toggle = Switch(this@AgentSettingsActivity).apply {
-            text = "Activate AI Agent"
-            setTextColor(Color.WHITE)
-            textSize = 17f
-            setPadding(0, dp(16), 0, dp(16))
+    private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        if (!isFinishing) updateStatus()
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val c = this
+        val layout = AgentDesign.column(c)
+        val scroll = ScrollView(c).apply { isFillViewport = true; setBackgroundColor(AgentDesign.ink); addView(layout) }
+        val header = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(AgentDesign.button(c, "‹") { finish() }, LinearLayout.LayoutParams(AgentDesign.dp(c, 52), -2))
+        header.addView(AgentDesign.text(c, "   AI Agent", 23f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(AgentDesign.text(c, "V2", 13f, AgentDesign.accent, true))
+        AgentDesign.add(layout, header, gap = 0)
+        orb = AgentOrb(c)
+        AgentDesign.add(layout, orb, 210, 0)
+        status = AgentDesign.text(c, "", 28f, bold = true).apply { gravity = Gravity.CENTER }
+        detail = AgentDesign.text(c, "", 14f, AgentDesign.secondary).apply { gravity = Gravity.CENTER }
+        AgentDesign.add(layout, status, gap = 0); AgentDesign.add(layout, detail, gap = 6)
+        toggle = Switch(c).apply {
+            text = "Activate AI Agent"; textSize = 17f; setTextColor(android.graphics.Color.WHITE)
+            background = AgentDesign.bg(c, AgentDesign.surface)
+            setPadding(AgentDesign.dp(c, 16), AgentDesign.dp(c, 12), AgentDesign.dp(c, 16), AgentDesign.dp(c, 12))
             setOnCheckedChangeListener { _, checked ->
                 if (!updating) {
                     agentPrefs.edit().putBoolean(AgentPreferences.ENABLED, checked).apply()
                     if (checked) {
                         VoiceAgentService.current?.refresh()
                         if (VoiceAgentService.current == null) openPermission()
-                    } else {
-                        VoiceAgentService.current?.stopAgent()
-                    }
+                    } else VoiceAgentService.current?.stopAgent()
                     updateStatus()
                 }
             }
         }
-        controls.addView(toggle)
-        controls.addView(actionButton("Android Accessibility permission") { openPermission() },
-            LinearLayout.LayoutParams(-1, dp(52)))
-        addView(controls)
-        addView(sectionTitle("Speech language", "The Android speech provider handles microphone access."))
-        val languages = panel()
-        val languageStatus = TextView(this@AgentSettingsActivity).apply {
-            setTextColor(Color.WHITE)
-            text = if (agentPrefs.getString(AgentPreferences.LANGUAGE, "am-ET") == "am-ET") "አማርኛ" else "English"
-        }
-        languages.addView(languageStatus)
+        AgentDesign.add(layout, toggle, 66, 24)
+        AgentDesign.add(layout, AgentDesign.button(c, "Open accessibility permissions") { openPermission() })
+        AgentDesign.add(layout, AgentDesign.button(c, "Start a command", true) { VoiceAgentService.current?.openCommand() })
+        AgentDesign.add(layout, AgentDesign.text(c, "LANGUAGE", 12f, AgentDesign.accent, true), gap = 24)
+        language = AgentDesign.text(c, "", 16f)
+        AgentDesign.add(layout, language)
+        val row = LinearLayout(c)
         listOf("አማርኛ" to "am-ET", "English" to "en-US").forEach { (label, code) ->
-            languages.addView(actionButton(label) {
+            row.addView(AgentDesign.button(c, label) {
                 agentPrefs.edit().putString(AgentPreferences.LANGUAGE, code).apply()
-                languageStatus.text = label
-            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+                updateStatus()
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = AgentDesign.dp(c, 6) })
         }
-        addView(languages)
-        addView(sectionTitle("How to use", "Enable the service, then tap the floating mic button from another app."))
-        addView(TextView(this@AgentSettingsActivity).apply {
-            setTextColor(Color.rgb(213, 225, 245))
-            textSize = 15f
-            text = "Open YouTube / YouTube ክፈት\nScroll down / ወደ ታች\nBack / ተመለስ\nHome / መነሻ\nTap play / አጫውት\nStop agent / አቁም\n\nOnly supported explicit commands execute. No always-on recording, screenshots, payments, messages, or automatic submissions. Speech availability and offline support depend on your installed speech provider; it may use the network."
-        })
+        AgentDesign.add(layout, row)
+        AgentDesign.add(layout, AgentDesign.text(c, "CAPABILITIES", 12f, AgentDesign.accent, true), gap = 24)
+        listOf("Voice • live transcript and editable commands", "Task plans • review up to four steps", "Screen controls • inspect supported visible media controls", "Privacy • mic only during your session; no raw screen uploads").forEach {
+            AgentDesign.add(layout, AgentDesign.text(c, it, 15f).apply {
+                background = AgentDesign.bg(c, AgentDesign.surface)
+                setPadding(AgentDesign.dp(c, 16), AgentDesign.dp(c, 14), AgentDesign.dp(c, 16), AgentDesign.dp(c, 14))
+            }, gap = 8)
+        }
+        AgentDesign.add(layout, AgentDesign.text(c, "LAST ACTIVITY", 12f, AgentDesign.accent, true), gap = 24)
+        history = AgentDesign.text(c, "", 14f, AgentDesign.secondary)
+        AgentDesign.add(layout, history)
+        AgentDesign.add(layout, AgentDesign.text(c, "Try: Open YouTube and then scroll down.\nLocal mode supports navigation and media commands. Speech recognition may use your installed provider's network service.", 14f, AgentDesign.secondary))
+        setContentView(scroll)
     }
-
-    override fun onResume() {
-        super.onResume()
-        updateStatus()
-    }
-
-    private fun openPermission() {
-        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-    }
-
+    override fun onStart() { super.onStart(); agentPrefs.registerOnSharedPreferenceChangeListener(prefsListener); updateStatus() }
+    override fun onStop() { agentPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener); super.onStop() }
+    override fun onResume() { super.onResume(); updateStatus() }
+    private fun openPermission() { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
     private fun updateStatus() {
         if (!::toggle.isInitialized) return
         val enabled = agentPrefs.getBoolean(AgentPreferences.ENABLED, false)
-        updating = true
-        toggle.isChecked = enabled
-        updating = false
-        status.text = when {
-            !enabled -> "OFF"
-            VoiceAgentService.current?.overlayReady == true -> "ON • floating voice control available"
-            else -> "Waiting for Accessibility permission / service connection"
-        }
+        val ready = VoiceAgentService.current?.overlayReady == true
+        updating = true; toggle.isChecked = enabled; updating = false
+        orb.active = ready
+        status.text = if (ready) "Ready to assist" else if (enabled) "Permission needed" else "Agent is offline"
+        detail.text = if (ready) "Tap the floating orb from another app" else if (enabled) "Enable Audio AI Agent in Android Accessibility" else "Activate when you want to use it"
+        language.text = if (agentPrefs.getString(AgentPreferences.LANGUAGE, "am-ET") == "am-ET") "አማርኛ • Amharic" else "English"
+        history.text = agentPrefs.getString(AgentPreferences.LAST_RESULT, "No commands completed yet.")
     }
 }

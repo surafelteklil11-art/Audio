@@ -29,7 +29,7 @@ jobs:
               assert name+"::class.java" in main, name
           assert (src/"video/PopupVideoService.kt").is_file()
           assert (src/"VoiceAgentService.kt").is_file()
-          assert "1.0.323" in Path("app/build.gradle.kts").read_text()
+          assert "1.0.324" in Path("app/build.gradle.kts").read_text()
           PY
       - uses: actions/setup-java@v5
         with:
@@ -55,9 +55,9 @@ jobs:
       - name: Verify APK identity
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "versionCode='323'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "versionCode='324'"
       - uses: actions/upload-artifact@v4
         with:
-          name: Audio-1.0.323-full-agent
+          name: Audio-1.0.324-full-agent
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
