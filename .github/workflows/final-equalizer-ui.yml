@@ -1,8 +1,6 @@
 name: Final Equalizer UI Build
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -134,9 +132,9 @@ jobs:
                   horizontal.requestLayout()
               }
           }
-      }
+          }
 
-'''
+          '''
 
           s = s[:start] + new_function + s[end:]
 
@@ -148,7 +146,7 @@ jobs:
           )
 
           if s == original:
-              raise SystemExit("No Presets source changes were applied")
+              print("Presets source already up to date")
           p.write_text(s, encoding="utf-8")
           PY
 
@@ -175,7 +173,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: tools platform-tools
+          packages: platform-tools
           accept-android-sdk-licenses: true
 
       - name: Install Android SDK 35

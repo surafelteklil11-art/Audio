@@ -93,6 +93,7 @@ jobs:
               'addMenuItem("◷", "Sleep Timer")',
               'addMenuItem("🚗", "Drive Mode")',
               'addMenuItem("⚙", "Settings")',
+              'addMenuItem("🖥", "Sumsung DeX")',
           ]
           for needle in required:
               if needle not in menu:
@@ -181,6 +182,8 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install Android SDK 35
         run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
