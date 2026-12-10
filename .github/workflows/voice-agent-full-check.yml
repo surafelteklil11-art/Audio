@@ -1,7 +1,7 @@
-name: Audio Full Voice Agent Build
+name: Build and test complete Audio
 on:
   push:
-    branches: ['feature/voice-ai-agent-full-audio']
+    branches: ['feature/voice-ai-agent-full-audio', 'feature/audio-desktop']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,9 +27,12 @@ jobs:
               assert "."+name in declared, name
           for name in ["PdfLibraryActivity","CheckersActivity","EthiopianCalendarActivity","FingerprintActivity","AgentSettingsActivity"]:
               assert name+"::class.java" in main, name
+          for name in ["DesktopHubActivity", "DesktopWorkspaceActivity", "DesktopControllerActivity"]:
+              assert (src/"desktop"/(name+".kt")).is_file() and ".desktop."+name in declared, name
+          assert 'DesktopHubActivity::class.java' in main and 'addMinimalistPhoneItem()' in main
           assert (src/"video/PopupVideoService.kt").is_file()
           assert (src/"VoiceAgentService.kt").is_file()
-          assert "1.0.324" in Path("app/build.gradle.kts").read_text()
+          assert "1.0.325" in Path("app/build.gradle.kts").read_text()
           PY
       - uses: actions/setup-java@v5
         with:
@@ -49,15 +52,56 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Audio-full-agent-tests
+          name: Audio-unit-tests
           path: app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
       - name: Verify APK identity
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "versionCode='324'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "versionCode='325'"
       - uses: actions/upload-artifact@v4
         with:
-          name: Audio-1.0.324-full-agent
+          name: Audio-1.0.325-desktop
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  desktop-device:
+    name: Desktop on Android 13
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise phone and external display launches
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb shell settings put global overlay_display_devices 1280x720/160
+            gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.surafel.audio.desktop.DesktopDeviceTest --stacktrace
+            python3 -c "import glob,xml.etree.ElementTree as E; cases=[c for f in glob.glob('app/build/outputs/androidTest-results/connected/**/*.xml',recursive=True) for c in E.parse(f).iter('testcase') if c.get('classname','').endswith('DesktopDeviceTest')]; assert len(cases)==2 and all(c.find('skipped') is None for c in cases), 'Both display modes must run'"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Audio-Android-13-display-tests
+          path: app/build/outputs/androidTest-results/connected/
+          if-no-files-found: warn

@@ -564,7 +564,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
         addMinimalistPhoneItem()
-        addMenuItem("🖥", "Sumsung DeX") { }
+        addMenuItem("🖥", "Samsung DeX") { closeDrawer(); startActivity(Intent(this, com.surafel.audio.desktop.DesktopHubActivity::class.java)) }
 
         panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         overlay.addView(panel, FrameLayout.LayoutParams(dp(326), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))

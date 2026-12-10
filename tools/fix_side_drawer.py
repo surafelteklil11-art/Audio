@@ -172,7 +172,8 @@ new_show_menu = '''    private fun showMenu() {
     }
 
 '''
-text = text[:start] + new_show_menu + text[end:]
+if "com.surafel.audio.desktop.DesktopHubActivity::class.java" not in text[start:end]:
+    text = text[:start] + new_show_menu + text[end:]
 
 widgets_start = text.find("    private fun showWidgets() {")
 widgets_end = text.find("    private fun showPremiumInfo() {")

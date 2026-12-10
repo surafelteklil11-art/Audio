@@ -13,6 +13,7 @@ class AudioApplication : Application() {
         super.onCreate()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
+                if (activity is com.surafel.audio.desktop.DesktopPage) return
                 BackgroundManager.apply(activity)
                 MediaItemMenuInstaller.install(activity)
             }
