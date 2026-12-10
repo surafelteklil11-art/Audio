@@ -9,13 +9,13 @@ android {
 
     defaultConfig {
         val sideBySide = providers.gradleProperty("desktopSideBySide").orNull == "true"
-        applicationId = if (sideBySide) "com.surafel.audio.desktop.edition" else "com.surafel.audio"
-        manifestPlaceholders["audioAppLabel"] = if (sideBySide) "Audio Desktop" else "Audio"
+        applicationId = if (sideBySide) "com.surafel.audio.desktop.workspace" else "com.surafel.audio"
+        manifestPlaceholders["audioAppLabel"] = if (sideBySide) "Audio Desk" else "Audio"
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
-        versionCode = 325
-        versionName = "1.0.325"
+        versionCode = 326
+        versionName = "1.0.326"
     }
 
     compileOptions {

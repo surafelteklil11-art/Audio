@@ -1,6 +1,11 @@
 package com.surafel.audio.desktop
 
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Point
+import android.util.Log
+import java.io.File
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.Display
@@ -64,6 +69,123 @@ class DesktopDeviceTest {
                 await("desktop returns to TV") { onMain { DesktopSessions.get(id)?.hasWindowFocus() == true || DesktopSessions.get(id)?.let { !it.isFinishing && it.window.decorView.isShown && it.window.decorView.windowVisibility == View.VISIBLE } == true } }
             } finally { onMain { DesktopSessions.get(id)?.finishAndRemoveTask() } }
         }
+    }
+
+    @Test fun mirroredDesktopKeepsAdaptiveExternalAppWideAndReleasesRotation() {
+        val ctx = instrumentation.targetContext
+        val fixture = "${instrumentation.context.packageName}/com.surafel.audio.desktop.fixture.OrientationClient"
+        val component = ComponentName.unflattenFromString(fixture)!!
+        // Only the disposable emulator job opts into system setting changes.
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("deskEmulator") == "true")
+        shell("wm user-rotation lock 0")
+        shell("appops set ${ctx.packageName} SYSTEM_ALERT_WINDOW allow")
+        try {
+            ActivityScenario.launch(DesktopHubActivity::class.java).use { hub ->
+                hub.onActivity { it.startActivity(Intent.makeMainActivity(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                val before = probe("OrientationClient")
+                assertTrue("Baseline should be portrait: $before", before.y > before.x)
+                shell("input keyevent KEYCODE_BACK")
+                hub.onActivity { find(it.window.decorView, "Open phone desktop")!!.performClick() }
+                await("visible phone dock") { onMain { PhoneDeskService.running != null && DesktopSessions.get(0) != null } }
+                fun launchFromDesk(which: ComponentName) {
+                    onMain {
+                        val desk = DesktopSessions.get(0)!!
+                        assertNull(DesktopRoutes.start(desk, 0, DesktopRoutes.workspaceIntent(desk, 0, which)))
+                    }
+                }
+                launchFromDesk(component)
+                val wide = probe("OrientationClient", wide = true)
+                val panel = onMain { DesktopRoutes.physicalSize(DesktopRoutes.display(ctx,0)!!) }
+                assertTrue("Client content $wide should fill the TV-width display $panel", wide.x > panel.x * .85)
+                report("Adaptive external app: ${before.x}×${before.y} before; ${wide.x}×${wide.y} with desktop; display ${panel.x}×${panel.y}")
+                capture("mirrored-external")
+                // Pull up the same document from the bar, keep the selected display, then open a fixed-orientation activity.
+                onMain {
+                    val service = PhoneDeskService.running!!
+                    val desk = DesktopSessions.get(0)!!
+                    assertNull(DesktopRoutes.start(service, 0, DesktopRoutes.workspaceIntent(desk, 0)))
+                }
+                await("desktop in front") { onMain { DesktopSessions.get(0)?.hasWindowFocus() == true } }
+                val fixed = ComponentName(component.packageName, component.className + "\$Portrait")
+                launchFromDesk(fixed)
+                val actual = probe("Portrait")
+                report("Portrait-requesting external app: ${actual.x}×${actual.y}; display ${panel.x}×${panel.y}")
+                capture("mirrored-portrait-request")
+                onMain { PhoneDeskService.end(ctx) }
+                await("session shutdown") { onMain { PhoneDeskService.running == null } }
+                val restored = probe("Portrait", wide = false)
+                assertTrue(restored.y > restored.x)
+            }
+        } finally {
+            onMain { PhoneDeskService.end(ctx) }
+            shell("appops set ${ctx.packageName} SYSTEM_ALERT_WINDOW default")
+            shell("wm user-rotation free")
+        }
+    }
+
+    @Test fun desktopBrowserHasTwoRealResizableWindowsAndReturnsToFullWidth() {
+        val ctx = instrumentation.targetContext
+        ActivityScenario.launch<DesktopBrowserActivity>(DesktopBrowserActivity.request(ctx, 0)).use { browser ->
+            browser.onActivity { find(it.window.decorView, "Split")!!.performClick() }
+            await("two web windows") {
+                var ready = false
+                browser.onActivity { b ->
+                    val views = descendants(b.window.decorView).filterIsInstance<android.webkit.WebView>().toList()
+                    ready = views.size == 2 && views.all { it.width > 50 }
+                    if (ready) {
+                        views.forEachIndexed { i, web -> web.loadDataWithBaseURL("https://example.org/", "<title>Pane$i</title><p>Window $i</p>", "text/html", "UTF-8", null) }
+                    }
+                }
+                ready
+            }
+            await("independent live pages") {
+                var found = false
+                browser.onActivity { b ->
+                    val pages = descendants(b.window.decorView).filterIsInstance<android.webkit.WebView>().toList()
+                    found = pages.map { it.title } == listOf("Pane0","Pane1")
+                }
+                found
+            }
+            browser.onActivity { find(it.window.decorView, "Maximize")!!.performClick() }
+            await("full-width web content") {
+                var wide = false
+                browser.onActivity { b ->
+                    val web = descendants(b.window.decorView).filterIsInstance<android.webkit.WebView>().single()
+                    wide = web.width > web.height && web.width >= b.window.decorView.width * .85 && web.title == "Pane1"
+                }
+                wide
+            }
+            browser.onActivity { find(it.window.decorView, "Split")!!.performClick() }
+            browser.onActivity { b ->
+                assertEquals(listOf("Pane0","Pane1"), descendants(b.window.decorView).filterIsInstance<android.webkit.WebView>().map { it.title }.toList())
+            }
+        }
+    }
+
+    private fun probe(name: String, wide: Boolean? = null): Point {
+        var measured: Point? = null
+        await("$name app window") {
+            val root = instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
+            if (root.packageName?.toString() != instrumentation.context.packageName) return@await false
+            val label = root.findAccessibilityNodeInfosByText("DeskProbe $name").firstOrNull()?.text?.toString().orEmpty()
+            val match = Regex("DeskProbe $name ([0-9]+)x([0-9]+)").matchEntire(label) ?: return@await false
+            val point = Point(match.groupValues[1].toInt(), match.groupValues[2].toInt())
+            if (point.x < 1 || point.y < 1 || wide != null && ((point.x > point.y) != wide)) return@await false
+            measured = point
+            true
+        }
+        return measured!!
+    }
+    private fun report(line: String) {
+        Log.i("PhoneDeskTest", line)
+        File(instrumentation.targetContext.getExternalFilesDir(null), "desktop-geometry.txt").appendText(line+"\n")
+    }
+    private fun capture(name: String) {
+        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
+        File(instrumentation.targetContext.getExternalFilesDir(null), "$name.png").outputStream().use {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        bitmap.recycle()
     }
 
     private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))

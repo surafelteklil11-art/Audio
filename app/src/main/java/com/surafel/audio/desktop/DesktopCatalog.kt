@@ -21,6 +21,7 @@ internal data class DeskApp(val title: String, val component: ComponentName, val
 internal class DesktopCatalog(private val context: Context) {
     private val prefs = context.getSharedPreferences("audio_desktop", Context.MODE_PRIVATE)
     val tools = listOf(
+        DeskApp("Desktop Browser", ComponentName(context, DesktopBrowserActivity::class.java), glyph = "◎"),
         DeskApp("PDF Reader", ComponentName(context, PdfLibraryActivity::class.java), glyph = "▤"),
         DeskApp("Calendar", ComponentName(context, EthiopianCalendarActivity::class.java), glyph = "▦"),
         DeskApp("Checkers", ComponentName(context, CheckersActivity::class.java), glyph = "◆"),

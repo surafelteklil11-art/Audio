@@ -69,6 +69,19 @@ class DesktopTest {
         assertEquals(Rect(500, 0, 1001, 600), WindowLayout.RIGHT.bounds(1001, 600))
     }
 
+    @Test fun phoneDeskOffersSupportedWindowModesAndHttpSites() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { holder ->
+            val modes = DesktopRoutes.layouts(holder.get())
+            assertTrue(WindowLayout.FULL in modes)
+            assertEquals(android.os.Build.VERSION.SDK_INT >= 32, WindowLayout.BESIDE in modes)
+        }
+        assertEquals("https://web.telegram.org/", DeskWeb.website("org.telegram.messenger"))
+        assertEquals("https://example.org/reader", DeskWeb.fromInput("example.org/reader"))
+        assertNull(DeskWeb.fromInput("javascript:alert(1)"))
+        assertNull(DeskWeb.fromInput("content://example/doc"))
+        assertTrue(DeskWeb.fromInput("wide screen")!!.startsWith("https://duckduckgo.com/"))
+    }
+
     @Test fun phoneDesktopAndCastSettingsAreReachableFromHub() {
         Robolectric.buildActivity(DesktopHubActivity::class.java).setup().use { c ->
             val hub = c.get()

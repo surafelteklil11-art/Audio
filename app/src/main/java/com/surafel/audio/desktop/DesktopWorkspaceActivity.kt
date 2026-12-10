@@ -1,7 +1,11 @@
 package com.surafel.audio.desktop
 
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.os.SystemClock
 import android.content.pm.ActivityInfo
 import android.graphics.drawable.Drawable
 import android.hardware.display.DisplayManager
@@ -33,6 +37,24 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
     private lateinit var title: TextView
     private lateinit var empty: TextView
     private lateinit var recentBar: LinearLayout
+    private lateinit var barSetup: TextView
+    private var waitingForPermission: String? = null
+    private var pendingLayout = WindowLayout.FULL
+    private var pendingLaunch: DeskApp? = null
+    private var pendingSince = 0L
+    private val waitForBar = object : Runnable {
+        override fun run() {
+            val app = pendingLaunch ?: return
+            if (!resumed || isFinishing) return
+            if (PhoneDeskService.running == null && SystemClock.uptimeMillis() - pendingSince < 2300) {
+                window.decorView.postDelayed(this, 60)
+                return
+            }
+            pendingLaunch = null
+            if (PhoneDeskService.running == null) message("The desktop bar is unavailable. Android will choose the app orientation.")
+            startApp(app, pendingLayout)
+        }
+    }
     private var target = Display.DEFAULT_DISPLAY
     private var allApps = false
     private var ready = false
@@ -51,7 +73,10 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
         if (!verifyTarget()) return
         if (target == Display.DEFAULT_DISPLAY) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (target == Display.DEFAULT_DISPLAY) PhoneDeskService.setHomePaused(this, false)
         catalog = DesktopCatalog(this)
+        waitingForPermission = savedInstanceState?.getString("grant_app")
+        pendingLayout = WindowLayout.entries.firstOrNull { it.name == savedInstanceState?.getString("grant_layout") } ?: WindowLayout.FULL
         allApps = savedInstanceState?.getBoolean("apps") ?: false
         entries = catalog.tools
         buildDesk(savedInstanceState?.getString("query").orEmpty())
@@ -76,6 +101,8 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
         val heading = row()
         title = text("", 26, LIGHT, true)
         heading.grow(title)
+        barSetup = action("Keep apps wide") { askBarPermission() }
+        heading.addView(barSetup, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(9) })
         val location = if (target == Display.DEFAULT_DISPLAY) "Phone" else DesktopRoutes.display(this, target)?.name.orEmpty()
         heading.addView(text(location, 13, MUTED).apply {
             maxWidth = dp(170)
@@ -138,6 +165,7 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
         root.isFocusableInTouchMode = true
         root.requestFocus()
         surface(root, immersive = true)
+        root.background = DesktopBackdrop()
         render()
     }
 
@@ -157,7 +185,8 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
 
     private fun render() {
         if (!::grid.isInitialized || !::recentBar.isInitialized) return
-        title.text = if (allApps) "Apps" else "Pinned apps"
+        title.text = if (allApps) "Apps" else "Desktop"
+        barSetup.visibility = if (target == Display.DEFAULT_DISPLAY && (!PhoneDeskService.allowed(this) || !PhoneDeskService.desired(this))) View.VISIBLE else View.GONE
         search.visibility = if (allApps) View.VISIBLE else View.GONE
         val query = search.text.toString().trim()
         val pins = catalog.pins()
@@ -183,10 +212,22 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
     private fun options(anchor: View) {
         PopupMenu(this, anchor).apply {
             menu.add("Manage pinned apps").setOnMenuItemClickListener { managePins(); true }
-            if (DesktopRoutes.allowsWindows(this@DesktopWorkspaceActivity)) {
-                menu.add("App window size · ${catalog.layout.label}").setOnMenuItemClickListener { chooseLayout(); true }
+            if (DesktopRoutes.layouts(this@DesktopWorkspaceActivity).size > 1) {
+                menu.add("App layout · ${catalog.layout.label}").setOnMenuItemClickListener { chooseLayout(); true }
             }
-            menu.add("End desktop").setOnMenuItemClickListener { finishAndRemoveTask(); true }
+            if (target == Display.DEFAULT_DISPLAY) {
+                val on = PhoneDeskService.running != null
+                menu.add(if (on) "Turn off desktop bar" else "Enable desktop bar").setOnMenuItemClickListener {
+                    if (on) {
+                        PhoneDeskService.setDesired(this@DesktopWorkspaceActivity, false)
+                        stopService(Intent(this@DesktopWorkspaceActivity, PhoneDeskService::class.java))
+                        render()
+                    } else askBarPermission()
+                    true
+                }
+                menu.add("Choose Home launcher").setOnMenuItemClickListener { DesktopHomeActivity.choose(this@DesktopWorkspaceActivity); true }
+            }
+            menu.add("End desktop").setOnMenuItemClickListener { endDesk(); true }
         }.show()
     }
 
@@ -202,39 +243,107 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
 
     private fun appMenu(app: DeskApp) {
         val pin = if (app.key in catalog.pins()) "Unpin from desktop" else "Pin to desktop"
-        val choices = mutableListOf("Open", pin)
-        if (DesktopRoutes.allowsWindows(this)) choices.add("Open with window size…")
-        AlertDialog.Builder(this).setTitle(app.title).setItems(choices.toTypedArray()) { _, i ->
-            when (i) {
-                0 -> launch(app)
-                1 -> { catalog.togglePin(app.key); render() }
-                2 -> chooseLayout(app)
-            }
+        val choices = linkedMapOf<String, () -> Unit>(
+            "Open" to { launch(app) },
+            pin to { catalog.togglePin(app.key); render() }
+        )
+        if (WindowLayout.BESIDE in DesktopRoutes.layouts(this)) {
+            choices["Open beside desktop"] = { launch(app, WindowLayout.BESIDE) }
+        }
+        if (DesktopRoutes.allowsWindows(this)) choices["Choose window size…"] = { chooseLayout(app) }
+        DeskWeb.website(app.component.packageName)?.let { url ->
+            choices["Open desktop website"] = { openWebsite(url) }
+        }
+        AlertDialog.Builder(this).setTitle(app.title).setItems(choices.keys.toTypedArray()) { _, i ->
+            choices.values.elementAt(i).invoke()
         }.show()
     }
 
     private fun chooseLayout(app: DeskApp? = null) {
-        val sizes = WindowLayout.entries
-        AlertDialog.Builder(this).setTitle("App window size")
-            .setSingleChoiceItems(sizes.map { it.label }.toTypedArray(), catalog.layout.ordinal) { dialog, i ->
+        val sizes = DesktopRoutes.layouts(this)
+        AlertDialog.Builder(this).setTitle("App layout")
+            .setSingleChoiceItems(sizes.map { it.label }.toTypedArray(), sizes.indexOf(catalog.layout)) { dialog, i ->
                 dialog.dismiss()
                 if (app == null) catalog.layout = sizes[i] else launch(app, sizes[i])
             }.setNegativeButton("Cancel", null).show()
     }
 
+    private fun askBarPermission(app: DeskApp? = null, layout: WindowLayout = catalog.layout) {
+        PhoneDeskService.setDesired(this, true)
+        if (PhoneDeskService.allowed(this)) {
+            PhoneDeskService.ensure(this)
+            render()
+            if (app != null) launchWhenReady(app, layout)
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Keep apps wide")
+            .setMessage("Allow Display over other apps for “${applicationInfo.loadLabel(packageManager)}”. The Desk button stays above apps and requests landscape until you end this session.")
+            .setPositiveButton("Open settings") { _, _ ->
+                waitingForPermission = app?.key
+                pendingLayout = layout
+                try {
+                    startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")), 82)
+                } catch (_: ActivityNotFoundException) {
+                    waitingForPermission = null
+                    message("Open Android Settings → Special app access → Display over other apps.")
+                }
+            }.setNeutralButton(if (app == null) "Later" else "Open normally") { _, _ ->
+                if (app != null) startApp(app, layout)
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    @Deprecated("Platform settings result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 82) {
+            val key = waitingForPermission
+            waitingForPermission = null
+            if (PhoneDeskService.allowed(this)) {
+                key?.let { intent.putExtra(DesktopRoutes.OPEN_APP, it); intent.putExtra("desktop.pendingLayout", pendingLayout.name) }
+            } else message("Desktop bar permission is off. You can still use Desktop Browser or open apps normally.")
+        }
+    }
+
+    private fun openWebsite(url: String) {
+        DesktopRoutes.start(this, target, DesktopBrowserActivity.request(this, target, url))?.let(::message)
+    }
+
     private fun launch(app: DeskApp, layout: WindowLayout = catalog.layout) {
         if (!verifyTarget()) return
-        val intent = app.intent()
-        // Internal tools normally stay in the desk task so Back returns to the desk.
-        // A requested freeform window needs a separate activity task even for an Audio tool.
-        if (app.info == null && layout != WindowLayout.FULL && DesktopRoutes.allowsWindows(this)) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        val external = target == Display.DEFAULT_DISPLAY && app.info != null
+        if (external && PhoneDeskService.desired(this)) {
+            if (!PhoneDeskService.allowed(this)) { askBarPermission(app, layout); return }
+            launchWhenReady(app, layout)
+        } else startApp(app, layout)
+    }
+
+    private fun launchWhenReady(app: DeskApp, layout: WindowLayout) {
+        if (PhoneDeskService.running != null) { startApp(app, layout); return }
+        pendingLaunch = app
+        pendingLayout = layout
+        pendingSince = SystemClock.uptimeMillis()
+        PhoneDeskService.ensure(this)
+        window.decorView.removeCallbacks(waitForBar)
+        window.decorView.post(waitForBar)
+    }
+
+    private fun startApp(app: DeskApp, layout: WindowLayout) {
+        val request = if (app.component.className == DesktopBrowserActivity::class.java.name)
+            DesktopBrowserActivity.request(this, target) else app.intent()
+        if (app.info == null && target == Display.DEFAULT_DISPLAY) request.putExtra(DesktopRoutes.PHONE_TOOL, true)
+        if (app.info == null && layout != WindowLayout.FULL) {
+            request.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         }
-        val error = DesktopRoutes.start(this, target, intent, layout)
+        val effective = layout.takeIf { it in DesktopRoutes.layouts(this) } ?: WindowLayout.FULL
+        val error = DesktopRoutes.start(this, target, request, effective)
         if (error == null) {
             catalog.opened(app.key)
             render()
         } else message(error)
+    }
+
+    private fun endDesk() {
+        if (target == Display.DEFAULT_DISPLAY) PhoneDeskService.end(this) else finishAndRemoveTask()
     }
 
     private fun icon(app: DeskApp, size: Int): View {
@@ -287,11 +396,17 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
     }
 
     private fun openPending() {
-        val key = intent.getStringExtra(DesktopRoutes.OPEN_APP) ?: return
         if (!ready || !resumed || isFinishing) return
+        if (intent.getBooleanExtra(DesktopRoutes.SHOW_APPS, false)) {
+            intent.removeExtra(DesktopRoutes.SHOW_APPS)
+            changePage(true)
+        }
+        val key = intent.getStringExtra(DesktopRoutes.OPEN_APP) ?: return
         intent.removeExtra(DesktopRoutes.OPEN_APP)
         val app = entries.firstOrNull { it.key == key }
-        if (app == null) message("This app is no longer available.") else launch(app)
+        val layout = WindowLayout.entries.firstOrNull { it.name == intent.getStringExtra("desktop.pendingLayout") } ?: catalog.layout
+        intent.removeExtra("desktop.pendingLayout")
+        if (app == null) message("This app is no longer available.") else launch(app, layout)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -308,6 +423,9 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
         super.onResume()
         if (!isFinishing && verifyTarget()) {
             resumed = true
+            if (target == Display.DEFAULT_DISPLAY) PhoneDeskService.ensure(this)
+            render()
+            if (pendingLaunch != null) window.decorView.post(waitForBar)
             openPending()
         }
     }
@@ -315,6 +433,8 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
+        out.putString("grant_app", waitingForPermission)
+        out.putString("grant_layout", pendingLayout.name)
         if (::search.isInitialized) {
             out.putBoolean("apps", allApps)
             out.putString("query", search.text.toString())
@@ -322,6 +442,10 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
     }
 
     override fun onDestroy() {
+        window.decorView.removeCallbacks(waitForBar)
+        if (target == Display.DEFAULT_DISPLAY && isFinishing && registered) {
+            stopService(Intent(this, PhoneDeskService::class.java))
+        }
         if (registered) getSystemService(DisplayManager::class.java).unregisterDisplayListener(this)
         DesktopSessions.detach(target, this)
         generation++
@@ -341,6 +465,6 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
 
     @Deprecated("Platform back dispatch on supported Android releases")
     override fun onBackPressed() {
-        if (allApps) changePage(false) else finishAndRemoveTask()
+        if (allApps) changePage(false) else endDesk()
     }
 }

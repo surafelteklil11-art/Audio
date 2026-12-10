@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
     <queries>
@@ -38,6 +39,15 @@
         <activity android:name=".desktop.DesktopWorkspaceActivity" android:exported="false"
             android:label="Audio Desktop" android:resizeableActivity="true"
             android:documentLaunchMode="intoExisting" android:taskAffinity="${applicationId}.desktop" />
+        <activity android:name=".desktop.DesktopHomeActivity" android:exported="true"
+            android:label="Audio Desk" android:taskAffinity="${applicationId}.deskhome" android:excludeFromRecents="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
+        <activity android:name=".desktop.DesktopBrowserActivity" android:exported="false" android:resizeableActivity="true"
+            android:label="Desktop Browser" android:documentLaunchMode="intoExisting" android:taskAffinity="${applicationId}.webdesk" />
+        <service android:name=".desktop.PhoneDeskService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started mirrored desktop dock and landscape session" />
+        </service>
         <activity android:name=".desktop.DesktopControllerActivity" android:exported="false" android:resizeableActivity="true" />
         <service android:name=".desktop.DesktopTouchService" android:exported="true"
             android:label="Audio Desktop TV touchpad" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

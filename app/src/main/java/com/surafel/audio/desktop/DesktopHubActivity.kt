@@ -32,10 +32,10 @@ class DesktopHubActivity : DesktopPage(), DisplayManager.DisplayListener {
         content.block(text("Choose where to open your apps.", 16, MUTED), 5)
         content.block(action("Connect a TV") { openCastSettings() }, 20)
         cards = column()
-        content.block(cards, 16)
-        val phone = card("Phone desktop", "Open a landscape workspace on this phone. With KindLink screen mirroring, the TV shows this screen.")
+        val phone = card("Phone desktop", "Use KindLink mirroring with a landscape desktop. Enable the desktop bar to keep switching apps from the TV screen.")
         phone.block(action("Open phone desktop", true) { openDesk(Display.DEFAULT_DISPLAY) }, 14)
-        content.block(phone, 10)
+        content.block(phone, 14)
+        content.block(cards, 10)
         surface(outer)
     }
 
@@ -64,7 +64,7 @@ class DesktopHubActivity : DesktopPage(), DisplayManager.DisplayListener {
         cards.removeAllViews()
         val displays = DesktopRoutes.displays(this)
         if (displays.isEmpty()) {
-            cards.block(card("TV desktop", "Android hasn’t reported a separate display. If KindLink is already mirroring, use Phone desktop below."))
+            cards.block(card("TV desktop", "Android hasn’t reported a separate display. For KindLink mirroring, open Phone desktop."))
         }
         for (display in displays) {
             val id = display.displayId

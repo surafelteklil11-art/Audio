@@ -17,10 +17,10 @@ import android.view.Display
 import java.lang.ref.WeakReference
 
 internal enum class WindowLayout(val label: String) {
-    FULL("Full screen"), LEFT("Left half"), RIGHT("Right half"), CENTER("Centered window");
+    FULL("Full screen"), BESIDE("Beside desktop"), LEFT("Left half"), RIGHT("Right half"), CENTER("Centered window");
 
     fun bounds(width: Int, height: Int): Rect? = when (this) {
-        FULL -> null
+        FULL, BESIDE -> null
         LEFT -> Rect(0, 0, width / 2, height)
         RIGHT -> Rect(width / 2, 0, width, height)
         CENTER -> Rect(width / 8, height / 8, width - width / 8, height - height / 8)
@@ -31,6 +31,16 @@ internal enum class WindowLayout(val label: String) {
 internal object DesktopRoutes {
     const val TARGET = "desktop.display"
     const val OPEN_APP = "desktop.openApp"
+    const val SHOW_APPS = "desktop.showApps"
+    const val PHONE_TOOL = "desktop.phoneTool"
+
+    fun layouts(activity: Activity): List<WindowLayout> = WindowLayout.entries.filter {
+        when (it) {
+            WindowLayout.FULL -> true
+            WindowLayout.BESIDE -> Build.VERSION.SDK_INT >= 32 || activity.isInMultiWindowMode
+            else -> allowsWindows(activity)
+        }
+    }
 
     fun displays(context: Context): List<Display> =
         context.getSystemService(DisplayManager::class.java)
@@ -77,13 +87,18 @@ internal object DesktopRoutes {
         return null
     }
 
-    fun start(activity: Activity, id: Int, intent: Intent, layout: WindowLayout = WindowLayout.FULL): String? {
+    fun start(activity: Context, id: Int, intent: Intent, layout: WindowLayout = WindowLayout.FULL): String? {
         return try {
             issue(activity, id, intent)?.let { return it }
             val target = display(activity, id) ?: return "The selected display disconnected."
             val options = ActivityOptions.makeBasic()
             if (Build.VERSION.SDK_INT >= 26) options.launchDisplayId = id
-            if (allowsWindows(activity)) {
+            if (layout == WindowLayout.BESIDE) {
+                if (Build.VERSION.SDK_INT < 32 && (activity !is Activity || !activity.isInMultiWindowMode)) {
+                    return "Open split screen from Recents on this Android version."
+                }
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+            } else if (allowsWindows(activity)) {
                 val usable = Rect().also { target.getRectSize(it) }
                 options.launchBounds = layout.bounds(usable.width(), usable.height())
             }

@@ -17,7 +17,16 @@ class AudioApplication : Application() {
                 BackgroundManager.apply(activity)
                 MediaItemMenuInstaller.install(activity)
             }
-            override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {
+                val desk = com.surafel.audio.desktop.DesktopSessions.get(android.view.Display.DEFAULT_DISPLAY)
+                val fromDesk = desk?.taskId == activity.taskId || activity.intent?.getBooleanExtra(
+                    com.surafel.audio.desktop.DesktopRoutes.PHONE_TOOL, false) == true
+                if (fromDesk && activity !is com.surafel.audio.desktop.DesktopPage &&
+                    com.surafel.audio.desktop.DesktopRoutes.current(activity) == android.view.Display.DEFAULT_DISPLAY &&
+                    !activity.isInMultiWindowMode) {
+                    activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
+            }
             override fun onActivityStarted(activity: Activity) = Unit
             override fun onActivityPaused(activity: Activity) = Unit
             override fun onActivityStopped(activity: Activity) = Unit
