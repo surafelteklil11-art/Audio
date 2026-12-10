@@ -58,10 +58,23 @@ jobs:
       - name: Verify APK identity
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "versionCode='325'"
       - uses: actions/upload-artifact@v4
         with:
           name: Audio-1.0.325-desktop
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Build a side-by-side APK for phones with another Audio signing key
+        run: |
+          gradle :app:assembleDebug -PdesktopSideBySide=true --stacktrace
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.surafel.audio.desktop.edition' versionCode='325'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Audio-1.0.325-desktop-side-by-side
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 

@@ -63,8 +63,16 @@ internal object DesktopRoutes {
         if (Build.VERSION.SDK_INT < 26 || !context.packageManager.hasSystemFeature(PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS)) {
             return "Android offers mirroring on this route. Open the phone desktop to use it on the TV."
         }
-        if (Build.VERSION.SDK_INT >= 29 && !ActivityManager.isActivityStartAllowedOnDisplay(context, id, intent)) {
-            return "Android does not allow this app on the selected display."
+        if (Build.VERSION.SDK_INT >= 29) {
+            val manager = context.getSystemService(ActivityManager::class.java)
+            val allowed = try {
+                manager.isActivityStartAllowedOnDisplay(context, id, intent)
+            } catch (_: SecurityException) {
+                false
+            } catch (_: IllegalArgumentException) {
+                false
+            }
+            if (!allowed) return "Android does not allow this app on the selected display."
         }
         return null
     }

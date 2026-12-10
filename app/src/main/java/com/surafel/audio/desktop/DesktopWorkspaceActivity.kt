@@ -3,7 +3,6 @@ package com.surafel.audio.desktop
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.graphics.drawable.Drawable
 import android.hardware.display.DisplayManager
 import android.os.Bundle
@@ -102,6 +101,8 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
             numColumns = GridView.AUTO_FIT
             columnWidth = dp(120)
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
+            selector = shape(android.graphics.Color.TRANSPARENT, MINT)
+            setDrawSelectorOnTop(true)
             verticalSpacing = dp(6)
             horizontalSpacing = dp(7)
             setPadding(0, dp(6), 0, dp(6))

@@ -8,7 +8,9 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.surafel.audio"
+        val sideBySide = providers.gradleProperty("desktopSideBySide").orNull == "true"
+        applicationId = if (sideBySide) "com.surafel.audio.desktop.edition" else "com.surafel.audio"
+        manifestPlaceholders["audioAppLabel"] = if (sideBySide) "Audio Desktop" else "Audio"
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35

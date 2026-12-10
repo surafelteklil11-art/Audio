@@ -25,7 +25,7 @@
     <application
         android:name=".AudioApplication"
         android:theme="@style/Theme.Audio"
-        android:label="Audio"
+        android:label="${audioAppLabel}"
         android:icon="@mipmap/ic_launcher_new"
         android:allowBackup="true"
         android:requestLegacyExternalStorage="true">
