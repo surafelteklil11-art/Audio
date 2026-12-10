@@ -5,7 +5,7 @@ out=app/build/desktop-device
 mkdir -p "$out"
 capture_results() {
   adb logcat -d -s PhoneDeskTest:I AndroidRuntime:E WindowManager:W > "$out/device.log" || true
-  for file in desktop-geometry.txt mirrored-external.png mirrored-portrait-request.png; do
+  for file in desktop-geometry.txt mirrored-external.png mirrored-portrait-request.png desktop-browser-windows.png; do
     adb pull "/sdcard/Android/data/$pkg/files/$file" "$out/" 2>/dev/null || true
   done
 }

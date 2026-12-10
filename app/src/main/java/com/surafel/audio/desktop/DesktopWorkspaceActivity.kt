@@ -244,7 +244,7 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
     private fun appMenu(app: DeskApp) {
         val pin = if (app.key in catalog.pins()) "Unpin from desktop" else "Pin to desktop"
         val choices = linkedMapOf<String, () -> Unit>(
-            "Open" to { launch(app) },
+            "Open full screen" to { launch(app, WindowLayout.FULL) },
             pin to { catalog.togglePin(app.key); render() }
         )
         if (WindowLayout.BESIDE in DesktopRoutes.layouts(this)) {
@@ -406,7 +406,9 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
         val app = entries.firstOrNull { it.key == key }
         val layout = WindowLayout.entries.firstOrNull { it.name == intent.getStringExtra("desktop.pendingLayout") } ?: catalog.layout
         intent.removeExtra("desktop.pendingLayout")
-        if (app == null) message("This app is no longer available.") else launch(app, layout)
+        val choose = intent.getBooleanExtra(DesktopRoutes.APP_LAYOUT, false)
+        intent.removeExtra(DesktopRoutes.APP_LAYOUT)
+        if (app == null) message("This app is no longer available.") else if (choose) appMenu(app) else launch(app, layout)
     }
 
     override fun onNewIntent(intent: Intent) {

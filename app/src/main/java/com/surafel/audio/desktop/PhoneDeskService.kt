@@ -173,7 +173,9 @@ class PhoneDeskService : Service() {
         button("Desktop", "Show desktop") { open() }
         button("Apps", "Open app drawer") { open(drawer = true) }
         val catalog = DesktopCatalog(this)
-        val count = ((resources.configuration.screenWidthDp - 290) / 108).coerceIn(0, 2)
+        val last = catalog.recent().firstOrNull()?.let(ComponentName::unflattenFromString)
+        if (last != null) button("Layout", "Layout for last desktop app") { open(last, layoutMenu = true) }
+        val count = ((resources.configuration.screenWidthDp - 370) / 112).coerceIn(0, 2)
         catalog.recent().mapNotNull(ComponentName::unflattenFromString).take(count).forEach { app ->
             val name = catalog.tools.firstOrNull { it.component == app }?.title ?: runCatching {
                 packageManager.getActivityInfo(app, 0).loadLabel(packageManager).toString()
@@ -183,9 +185,10 @@ class PhoneDeskService : Service() {
         button("End", "End phone desktop") { end(this) }
     }
 
-    private fun open(app: ComponentName? = null, drawer: Boolean = false) {
+    private fun open(app: ComponentName? = null, drawer: Boolean = false, layoutMenu: Boolean = false) {
         val request = DesktopRoutes.workspaceIntent(this, Display.DEFAULT_DISPLAY, app).apply {
             if (drawer) putExtra(DesktopRoutes.SHOW_APPS, true)
+            if (layoutMenu) putExtra(DesktopRoutes.APP_LAYOUT, true)
         }
         expanded = false
         dock?.let(::fill)

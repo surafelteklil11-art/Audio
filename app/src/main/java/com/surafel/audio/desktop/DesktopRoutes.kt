@@ -32,6 +32,7 @@ internal object DesktopRoutes {
     const val TARGET = "desktop.display"
     const val OPEN_APP = "desktop.openApp"
     const val SHOW_APPS = "desktop.showApps"
+    const val APP_LAYOUT = "desktop.appLayout"
     const val PHONE_TOOL = "desktop.phoneTool"
 
     fun layouts(activity: Activity): List<WindowLayout> = WindowLayout.entries.filter {

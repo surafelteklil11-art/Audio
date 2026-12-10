@@ -146,6 +146,25 @@ class DesktopDeviceTest {
                 }
                 found
             }
+            var start = Point()
+            var oldWidth = 0
+            browser.onActivity { b ->
+                val left = descendants(b.window.decorView).filterIsInstance<android.webkit.WebView>().first()
+                val handle = descendants(b.window.decorView).first { it.contentDescription == "Resize browser windows" }
+                val at = IntArray(2)
+                handle.getLocationOnScreen(at)
+                start = Point(at[0] + handle.width/2, at[1] + handle.height/2)
+                oldWidth = left.width
+            }
+            shell("input swipe ${start.x} ${start.y} ${start.x + oldWidth/3} ${start.y} 360")
+            await("divider widens the first browser window") {
+                var resized = false
+                browser.onActivity { b ->
+                    resized = descendants(b.window.decorView).filterIsInstance<android.webkit.WebView>().first().width > oldWidth * 1.15
+                }
+                resized
+            }
+            capture("desktop-browser-windows")
             browser.onActivity { find(it.window.decorView, "Maximize")!!.performClick() }
             await("full-width web content") {
                 var wide = false
