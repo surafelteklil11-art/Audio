@@ -170,11 +170,23 @@ class DesktopDeviceTest {
                 start = Point(at[0] + handle.width/2, at[1] + handle.height/2)
                 oldWidth = left.width
             }
-            shell("input swipe ${start.x} ${start.y} ${start.x + oldWidth/3} ${start.y} 360")
+            var nextSwipe = 0L
             await("divider widens the first browser window") {
+                // Android may show its one-time fullscreen tutorial after the page has loaded.
+                val activeWindow = instrumentation.uiAutomation.rootInActiveWindow
+                if (activeWindow?.packageName == "android" &&
+                    activeWindow.findAccessibilityNodeInfosByText("Viewing full screen").isNotEmpty()) {
+                    activeWindow.findAccessibilityNodeInfosByText("Got it").firstOrNull()
+                        ?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                    return@await false
+                }
                 var resized = false
                 browser.onActivity { b ->
                     resized = descendants(b.window.decorView).filterIsInstance<android.webkit.WebView>().first().width > oldWidth * 1.15
+                }
+                if (!resized && activeWindow?.packageName == ctx.packageName && SystemClock.uptimeMillis() >= nextSwipe) {
+                    shell("input -d 0 swipe ${start.x} ${start.y} ${start.x + oldWidth/3} ${start.y} 360")
+                    nextSwipe = SystemClock.uptimeMillis() + 1000
                 }
                 resized
             }
@@ -192,6 +204,85 @@ class DesktopDeviceTest {
             browser.onActivity { b ->
                 assertEquals(listOf("Pane0","Pane1"), descendants(b.window.decorView).filterIsInstance<android.webkit.WebView>().map { it.title }.toList())
             }
+        }
+    }
+
+    @Test fun kindLinkProfileMakesTallPhoneSixteenByNineAndRestoresOriginalOverride() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("deskEmulator") == "true")
+        val ctx = instrumentation.targetContext
+        val before = Regex("Override size: ([0-9]+x[0-9]+)").find(shell("wm size"))?.groupValues?.get(1) ?: "reset"
+        try {
+            shell("wm size 720x1612")
+            ActivityScenario.launch<DesktopWorkspaceActivity>(DesktopRoutes.workspaceIntent(ctx, 0)).use { desk ->
+                await("Shizuku authorized for TV fit") { TvSizeSession.authorized() }
+                onMain { TvSizeSession.change(ctx, restore = false) }
+                await("720x1280 phone mirror profile") { "Override size: 720x1280" in shell("wm size") }
+                await("quarter-height top strip and content at bottom edge") {
+                    var fitted = false
+                    desk.onActivity { a ->
+                        val strip = descendants(a.window.decorView).firstOrNull { it.contentDescription == "Desktop clock strip" } ?: return@onActivity
+                        val content = descendants(a.window.decorView).firstOrNull { it.contentDescription == "Desktop workspace" } ?: return@onActivity
+                        val at = IntArray(2)
+                        strip.getLocationOnScreen(at)
+                        val top = at[1]
+                        content.getLocationOnScreen(at)
+                        val bottom = at[1] + content.height
+                        val screen = DesktopRoutes.physicalSize(DesktopRoutes.display(a, 0)!!)
+                        val priorBar = a.dp(54)
+                        fitted = screen == Point(1280,720) && top == 0 && kotlin.math.abs(strip.height * 4 - priorBar) <= 2 && bottom == screen.y
+                        if (fitted) report("16:9 mirror on a 720x1612 phone canvas: 1280x720. Clock ${strip.height}px / former ${priorBar}px. Bottom gap ${screen.y - bottom}px.")
+                    }
+                    fitted
+                }
+                capture("tv-edges")
+                onMain { PhoneDeskService.end(ctx) }
+                await("original phone display restored") { "Override size: 720x1612" in shell("wm size") && TvSizeSession.previous(ctx) == null }
+            }
+        } finally { shell("wm size $before") }
+    }
+
+    @Test fun tvCameraStreamsToBottomEdgeAndSavesPhoto() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("deskEmulator") == "true")
+        val ctx = instrumentation.targetContext
+        val started = System.currentTimeMillis()
+        ActivityScenario.launch<TvCameraActivity>(TvCameraActivity.request(ctx, 0)).use { scenario ->
+            await("live full-size TV camera frames") {
+                var ready = false
+                scenario.onActivity { a ->
+                    val view = descendants(a.window.decorView).filterIsInstance<androidx.camera.view.PreviewView>().single()
+                    if (view.previewStreamState.value != androidx.camera.view.PreviewView.StreamState.STREAMING) return@onActivity
+                    val screen = DesktopRoutes.physicalSize(DesktopRoutes.display(a,0)!!)
+                    val at = IntArray(2)
+                    view.getLocationOnScreen(at)
+                    val bitmap = view.bitmap ?: return@onActivity
+                    val colors = mutableSetOf<Int>()
+                    for (x in 1..8) for (y in 1..6) colors += bitmap.getPixel(bitmap.width * x/10, bitmap.height * y/8)
+                    bitmap.recycle()
+                    ready = colors.size > 2 && screen.x == view.width && at[1] + view.height == screen.y && view.height >= screen.y * .9
+                    if (ready) report("Live camera ${view.width}x${view.height} on ${screen.x}x${screen.y}. Sampled ${colors.size} colors; bottom gap 0px.")
+                }
+                ready
+            }
+            capture("tv-camera")
+            scenario.onActivity { a -> find(a.window.decorView, "Photo")!!.performClick() }
+            var photo: android.net.Uri? = null
+            val collection = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            await("saved camera JPEG") {
+                ctx.contentResolver.query(collection, arrayOf("_id", "_display_name"), "relative_path=? AND is_pending=0",
+                    arrayOf("Pictures/Audio Desk/"), "_id DESC")?.use { rows ->
+                    if (rows.moveToFirst()) {
+                        val timestamp = rows.getString(1).removePrefix("AudioDesk-").removeSuffix(".jpg").toLongOrNull() ?: 0L
+                        if (timestamp >= started) photo = android.content.ContentUris.withAppendedId(collection, rows.getLong(0))
+                    }
+                }
+                photo != null
+            }
+            try {
+                val image = ctx.contentResolver.openInputStream(photo!!)!!.use { android.graphics.BitmapFactory.decodeStream(it) }
+                assertNotNull(image)
+                assertTrue(image.width > 200 && image.height > 200)
+                image.recycle()
+            } finally { ctx.contentResolver.delete(photo!!, null, null) }
         }
     }
 

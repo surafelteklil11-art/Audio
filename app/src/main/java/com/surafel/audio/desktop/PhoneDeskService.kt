@@ -59,6 +59,7 @@ class PhoneDeskService : Service() {
             catch (_: SecurityException) { activity.message("Allow display over other apps to start the desktop bar.") }
         }
         fun end(context: Context) {
+            TvSizeSession.end(context)
             setHomePaused(context, true)
             context.stopService(Intent(context, PhoneDeskService::class.java))
             DesktopSessions.get(Display.DEFAULT_DISPLAY)?.finishAndRemoveTask()

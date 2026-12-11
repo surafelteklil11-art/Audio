@@ -32,7 +32,7 @@ jobs:
           assert 'DesktopHubActivity::class.java' in main and 'addMinimalistPhoneItem()' in main
           assert (src/"video/PopupVideoService.kt").is_file()
           assert (src/"VoiceAgentService.kt").is_file()
-          assert "1.0.326" in Path("app/build.gradle.kts").read_text()
+          assert "1.0.327" in Path("app/build.gradle.kts").read_text()
           PY
       - uses: actions/setup-java@v5
         with:
@@ -59,10 +59,10 @@ jobs:
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "versionCode='326'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "versionCode='327'"
       - uses: actions/upload-artifact@v4
         with:
-          name: Audio-1.0.326-desktop
+          name: Audio-1.0.327-desktop
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
@@ -71,10 +71,10 @@ jobs:
           gradle :app:assembleDebug -PdesktopSideBySide=true --stacktrace
           apk=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.surafel.audio.desktop.workspace' versionCode='326'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.surafel.audio.desktop.tv' versionCode='327'"
       - uses: actions/upload-artifact@v4
         with:
-          name: Audio-Desk-1.0.326-install
+          name: Audio-Desk-TV-1.0.327-install
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
@@ -107,7 +107,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           script: bash .github/scripts/desktop-device-check.sh
       - uses: actions/upload-artifact@v4
         if: always()
@@ -127,20 +127,20 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Audio-Desk-1.0.326-install
+          name: Audio-Desk-TV-1.0.327-install
           path: installer
       - name: Publish this installer from the tested commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          apk=Audio-Desk-1.0.326.apk
-          tag=audio-desk-1.0.326
+          apk=Audio-Desk-TV-1.0.327.apk
+          tag=audio-desk-1.0.327
           mv installer/app-debug.apk "$apk"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p "$apk" -D existing
             cmp "$apk" "existing/$apk"
           else
             gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title 'Audio Desk 1.0.326' --notes 'Android APK for the mirrored desktop, cross-app dock, and desktop browser.' --prerelease --latest=false
+              --title 'Audio Desk TV 1.0.327' --notes 'TV screen fit, compact clock strip, edge-to-edge desktop and landscape camera.' --prerelease --latest=false
           fi

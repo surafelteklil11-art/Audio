@@ -9,21 +9,25 @@ import java.io.File
 
 /** Application-level background and media-menu wiring. MainActivity owns the side drawer UI. */
 class AudioApplication : Application() {
+    private fun fromPhoneDesk(activity: Activity): Boolean {
+        val desk = com.surafel.audio.desktop.DesktopSessions.get(android.view.Display.DEFAULT_DISPLAY) ?: return false
+        return com.surafel.audio.desktop.DesktopRoutes.current(activity) == android.view.Display.DEFAULT_DISPLAY &&
+            (desk.taskId == activity.taskId || activity.intent?.getBooleanExtra(com.surafel.audio.desktop.DesktopRoutes.PHONE_TOOL, false) == true)
+    }
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
                 if (activity is com.surafel.audio.desktop.DesktopPage) return
+                if (fromPhoneDesk(activity) && !activity.isInMultiWindowMode) {
+                    com.surafel.audio.desktop.TvScreenFit.hideBars(activity, activity.window.decorView)
+                }
                 BackgroundManager.apply(activity)
                 MediaItemMenuInstaller.install(activity)
             }
             override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {
-                val desk = com.surafel.audio.desktop.DesktopSessions.get(android.view.Display.DEFAULT_DISPLAY)
-                val fromDesk = desk?.taskId == activity.taskId || activity.intent?.getBooleanExtra(
-                    com.surafel.audio.desktop.DesktopRoutes.PHONE_TOOL, false) == true
-                if (fromDesk && activity !is com.surafel.audio.desktop.DesktopPage &&
-                    com.surafel.audio.desktop.DesktopRoutes.current(activity) == android.view.Display.DEFAULT_DISPLAY &&
-                    !activity.isInMultiWindowMode) {
+                if (activity !is com.surafel.audio.desktop.DesktopPage && fromPhoneDesk(activity) && !activity.isInMultiWindowMode) {
                     activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 }
             }

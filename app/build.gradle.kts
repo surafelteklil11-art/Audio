@@ -9,14 +9,16 @@ android {
 
     defaultConfig {
         val sideBySide = providers.gradleProperty("desktopSideBySide").orNull == "true"
-        applicationId = if (sideBySide) "com.surafel.audio.desktop.workspace" else "com.surafel.audio"
-        manifestPlaceholders["audioAppLabel"] = if (sideBySide) "Audio Desk" else "Audio"
+        applicationId = if (sideBySide) "com.surafel.audio.desktop.tv" else "com.surafel.audio"
+        manifestPlaceholders["audioAppLabel"] = if (sideBySide) "Audio Desk TV" else "Audio"
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
-        versionCode = 326
-        versionName = "1.0.326"
+        versionCode = 327
+        versionName = "1.0.327"
     }
+
+    buildFeatures { aidl = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -36,6 +38,11 @@ android {
 }
 
 dependencies {
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")

@@ -24,8 +24,8 @@ import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.PopupMenu
-import android.widget.TextClock
 import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
 import java.util.concurrent.Executors
@@ -34,7 +34,6 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
     private lateinit var catalog: DesktopCatalog
     private lateinit var grid: GridView
     private lateinit var search: EditText
-    private lateinit var title: TextView
     private lateinit var empty: TextView
     private lateinit var recentBar: LinearLayout
     private lateinit var barSetup: TextView
@@ -96,20 +95,30 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
 
     private fun buildDesk(query: String) {
         val root = column()
-        val body = column().apply { setPadding(dp(18), dp(8), dp(18), dp(4)) }
-        root.grow(body)
-        val heading = row()
-        title = text("", 26, LIGHT, true)
-        heading.grow(title)
-        barSetup = action("Keep apps wide") { askBarPermission() }
-        heading.addView(barSetup, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(9) })
         val location = if (target == Display.DEFAULT_DISPLAY) "Phone" else DesktopRoutes.display(this, target)?.name.orEmpty()
-        heading.addView(text(location, 13, MUTED).apply {
-            maxWidth = dp(170)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        })
-        body.block(heading)
+        root.addView(TvScreenFit.clockStrip(this, location), LinearLayout.LayoutParams(-1, TvScreenFit.stripHeight(this)))
+
+        val workspace = row()
+        root.grow(workspace)
+        val railScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = false
+        }
+        workspace.addView(railScroll, LinearLayout.LayoutParams(dp(98), -1))
+        val rail = column().apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
+        railScroll.addView(rail)
+        rail.block(action("Desktop") { changePage(false) })
+        rail.block(action("Apps", true) { changePage(true) }, 4)
+        barSetup = action("Keep apps wide") { askBarPermission() }
+        rail.block(barSetup, 4)
+        lateinit var more: TextView
+        more = action("•••") { options(more) }.apply { contentDescription = "Desktop options" }
+        rail.block(more, 4)
+        recentBar = column().apply { gravity = Gravity.CENTER_HORIZONTAL }
+        rail.block(recentBar, 4)
+
+        val body = column().apply { setPadding(dp(8), 0, dp(8), 0) }
+        workspace.addView(body, LinearLayout.LayoutParams(0, -1, 1f))
         search = EditText(this).apply {
             hint = "Search apps"
             contentDescription = "Search apps"
@@ -141,26 +150,9 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
         stage.addView(grid, FrameLayout.LayoutParams(-1, -1))
         empty = text("", 16, MUTED).apply { gravity = Gravity.CENTER }
         stage.addView(empty, FrameLayout.LayoutParams(-1, -1))
+        stage.contentDescription = "Desktop workspace"
         body.grow(stage)
 
-        val bar = row().apply {
-            setPadding(dp(8), dp(3), dp(8), dp(3))
-            setBackgroundColor(INK)
-        }
-        bar.addView(action("Desktop") { changePage(false) })
-        bar.addView(action("Apps", true) { changePage(true) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(5) })
-        recentBar = row().apply { setPadding(dp(6), 0, 0, 0) }
-        bar.grow(recentBar)
-        val clock = TextClock(this).apply {
-            setTextColor(MUTED)
-            textSize = 14f
-            setPadding(dp(2), 0, dp(8), 0)
-        }
-        bar.addView(clock)
-        lateinit var more: TextView
-        more = action("•••") { options(more) }.apply { contentDescription = "Desktop options" }
-        bar.addView(more)
-        root.block(bar)
         // Keep the keyboard hidden until the user selects the search field.
         root.isFocusableInTouchMode = true
         root.requestFocus()
@@ -185,7 +177,6 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
 
     private fun render() {
         if (!::grid.isInitialized || !::recentBar.isInitialized) return
-        title.text = if (allApps) "Apps" else "Desktop"
         barSetup.visibility = if (target == Display.DEFAULT_DISPLAY && (!PhoneDeskService.allowed(this) || !PhoneDeskService.desired(this))) View.VISIBLE else View.GONE
         search.visibility = if (allApps) View.VISIBLE else View.GONE
         val query = search.text.toString().trim()
@@ -211,6 +202,10 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
 
     private fun options(anchor: View) {
         PopupMenu(this, anchor).apply {
+            menu.add("TV screen fit").setOnMenuItemClickListener {
+                startActivity(android.content.Intent(this@DesktopWorkspaceActivity, TvScreenFitActivity::class.java).putExtra(DesktopRoutes.TARGET, target))
+                true
+            }
             menu.add("Manage pinned apps").setOnMenuItemClickListener { managePins(); true }
             if (DesktopRoutes.layouts(this@DesktopWorkspaceActivity).size > 1) {
                 menu.add("App layout · ${catalog.layout.label}").setOnMenuItemClickListener { chooseLayout(); true }
@@ -247,6 +242,9 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
             "Open full screen" to { launch(app, WindowLayout.FULL) },
             pin to { catalog.togglePin(app.key); render() }
         )
+        if (app.phoneCamera) choices["Open original phone camera"] = {
+            DesktopRoutes.start(this, target, app.intent())?.let(::message)
+        }
         if (WindowLayout.BESIDE in DesktopRoutes.layouts(this)) {
             choices["Open beside desktop"] = { launch(app, WindowLayout.BESIDE) }
         }
@@ -310,7 +308,7 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
 
     private fun launch(app: DeskApp, layout: WindowLayout = catalog.layout) {
         if (!verifyTarget()) return
-        val external = target == Display.DEFAULT_DISPLAY && app.info != null
+        val external = target == Display.DEFAULT_DISPLAY && app.info != null && !app.phoneCamera
         if (external && PhoneDeskService.desired(this)) {
             if (!PhoneDeskService.allowed(this)) { askBarPermission(app, layout); return }
             launchWhenReady(app, layout)
@@ -328,8 +326,11 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
     }
 
     private fun startApp(app: DeskApp, layout: WindowLayout) {
-        val request = if (app.component.className == DesktopBrowserActivity::class.java.name)
-            DesktopBrowserActivity.request(this, target) else app.intent()
+        val request = when {
+            app.phoneCamera || app.component.className == TvCameraActivity::class.java.name -> TvCameraActivity.request(this, target)
+            app.component.className == DesktopBrowserActivity::class.java.name -> DesktopBrowserActivity.request(this, target)
+            else -> app.intent()
+        }
         if (app.info == null && target == Display.DEFAULT_DISPLAY) request.putExtra(DesktopRoutes.PHONE_TOOL, true)
         if (app.info == null && layout != WindowLayout.FULL) {
             request.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
@@ -446,6 +447,7 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
     override fun onDestroy() {
         window.decorView.removeCallbacks(waitForBar)
         if (target == Display.DEFAULT_DISPLAY && isFinishing && registered) {
+            TvSizeSession.end(this)
             stopService(Intent(this, PhoneDeskService::class.java))
         }
         if (registered) getSystemService(DisplayManager::class.java).unregisterDisplayListener(this)

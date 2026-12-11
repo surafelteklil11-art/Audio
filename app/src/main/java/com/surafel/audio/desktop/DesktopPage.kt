@@ -1,6 +1,6 @@
 package com.surafel.audio.desktop
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -18,7 +18,6 @@ import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import kotlin.math.roundToInt
 
 internal const val INK = 0xff101b23.toInt()
@@ -28,7 +27,7 @@ internal const val MUTED = 0xffb3c9cb.toInt()
 internal const val MINT = 0xffabf6ce.toInt()
 internal const val LIGHT = 0xfff2f8ed.toInt()
 
-abstract class DesktopPage : Activity() {
+abstract class DesktopPage : ComponentActivity() {
     internal fun dp(n: Int) = (n * resources.displayMetrics.density).roundToInt()
     internal fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     internal fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -71,18 +70,33 @@ abstract class DesktopPage : Activity() {
         addView(child, LinearLayout.LayoutParams(if (vertical) -1 else 0, if (vertical) 0 else -2, 1f))
     }
 
+    private var immersiveSurface: View? = null
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) immersiveSurface?.let { TvScreenFit.hideBars(this, it) }
+    }
+
     internal fun surface(child: ViewGroup, immersive: Boolean = false) {
+        if (immersive) {
+            immersiveSurface = child
+            TvScreenFit.edgeWindow(this)
+        }
         child.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xff10202b.toInt(), INK, 0xff123c39.toInt()))
         setContentView(child)
         ViewCompat.setOnApplyWindowInsetsListener(child) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            if (immersive) {
+                // Transient system bars overlay the workspace. Reserve space only for a real keyboard.
+                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+                view.setPadding(maxOf(cutout.left, ime.left), 0, maxOf(cutout.right, ime.right), ime.bottom)
+            } else {
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            }
             insets
         }
-        if (immersive) WindowCompat.getInsetsController(window, child).apply {
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsetsCompat.Type.systemBars())
-        }
+        if (immersive) TvScreenFit.hideBars(this, child)
         ViewCompat.requestApplyInsets(child)
     }
 
