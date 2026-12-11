@@ -14,6 +14,8 @@ gradle :app:assembleDebug :app:assembleDebugAndroidTest -PdesktopSideBySide=true
 adb install -t -r app/build/outputs/apk/debug/app-debug.apk
 adb install -t -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell settings delete global overlay_display_devices
+# Dismiss the stock first-use immersive-mode tutorial on this disposable emulator.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell am instrument -w -r -e class com.surafel.audio.desktop.DesktopDeviceTest -e deskEmulator true \
   "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/instrumentation.txt"
 grep -Eq 'OK \(4 tests\)' "$out/instrumentation.txt"
