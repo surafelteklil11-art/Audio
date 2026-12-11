@@ -5,7 +5,7 @@ out=app/build/desktop-device
 mkdir -p "$out"
 capture_results() {
   adb logcat -d -s PhoneDeskTest:I AndroidRuntime:E WindowManager:W > "$out/device.log" || true
-  for file in desktop-geometry.txt mirrored-external.png mirrored-portrait-request.png desktop-browser-windows.png; do
+  for file in desktop-geometry.txt mirrored-external.png mirrored-portrait-request.png desktop-browser-windows.png failure.png; do
     adb pull "/sdcard/Android/data/$pkg/files/$file" "$out/" 2>/dev/null || true
   done
 }
@@ -13,7 +13,7 @@ trap capture_results EXIT
 gradle :app:assembleDebug :app:assembleDebugAndroidTest -PdesktopSideBySide=true --stacktrace
 adb install -t -r app/build/outputs/apk/debug/app-debug.apk
 adb install -t -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell settings put global overlay_display_devices 1280x720/160
+adb shell settings delete global overlay_display_devices
 adb shell am instrument -w -r -e class com.surafel.audio.desktop.DesktopDeviceTest -e deskEmulator true \
   "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/instrumentation.txt"
 grep -Eq 'OK \(4 tests\)' "$out/instrumentation.txt"

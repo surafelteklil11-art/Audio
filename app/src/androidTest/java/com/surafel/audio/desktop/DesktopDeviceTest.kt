@@ -42,6 +42,20 @@ class DesktopDeviceTest {
     }
 
     @Test fun secondaryDisplayRunsDesktopAndAnInstalledApp() {
+        val emulator = InstrumentationRegistry.getArguments().getString("deskEmulator") == "true"
+        if (emulator) {
+            shell("settings put global overlay_display_devices 1280x720/160")
+            await("external display attached") { DesktopRoutes.displays(instrumentation.targetContext).isNotEmpty() }
+        }
+        try { exerciseSecondaryDisplay() } finally {
+            if (emulator) {
+                shell("settings delete global overlay_display_devices")
+                await("external display removed") { DesktopRoutes.displays(instrumentation.targetContext).isEmpty() }
+            }
+        }
+    }
+
+    private fun exerciseSecondaryDisplay() {
         ActivityScenario.launch(DesktopHubActivity::class.java).use { scenario ->
             var id = -1
             scenario.onActivity { hub ->
@@ -217,6 +231,12 @@ class DesktopDeviceTest {
     private fun await(label: String, predicate: () -> Boolean) {
         val end = SystemClock.uptimeMillis() + 12000
         do { if (predicate()) return; SystemClock.sleep(100) } while (SystemClock.uptimeMillis() < end)
+        if (InstrumentationRegistry.getArguments().getString("deskEmulator") == "true") {
+            val root = instrumentation.uiAutomation.rootInActiveWindow
+            val foreground = shell("dumpsys activity activities").lines().filter { it.contains("mResumedActivity") || it.contains("topResumedActivity") }
+            report("$label: foreground $foreground; active window ${root?.packageName}; probe ${root?.findAccessibilityNodeInfosByText("DeskProbe")?.firstOrNull()?.text}")
+            capture("failure")
+        }
         fail("Timed out waiting for $label")
     }
     private fun find(root: View, title: String) = descendants(root).filterIsInstance<TextView>().firstOrNull { it.text.toString() == title }

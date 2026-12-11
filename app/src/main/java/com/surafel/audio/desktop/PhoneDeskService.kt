@@ -65,13 +65,18 @@ class PhoneDeskService : Service() {
         }
     }
 
+    private lateinit var windowContext: Context
     private lateinit var manager: WindowManager
     private var dock: LinearLayout? = null
     private var expanded = false
 
     override fun onCreate() {
         super.onCreate()
-        manager = getSystemService(WindowManager::class.java)
+        val display = DesktopRoutes.display(this, Display.DEFAULT_DISPLAY)
+        windowContext = if (Build.VERSION.SDK_INT >= 30 && display != null)
+            createDisplayContext(display).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+        else this
+        manager = windowContext.getSystemService(WindowManager::class.java)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -116,7 +121,7 @@ class PhoneDeskService : Service() {
 
     @Suppress("DEPRECATION")
     private fun attach() {
-        val bar = LinearLayout(this).apply {
+        val bar = LinearLayout(windowContext).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(3), dp(2), dp(3), dp(2))
             background = GradientDrawable().apply {
@@ -147,7 +152,7 @@ class PhoneDeskService : Service() {
         bar.removeAllViews()
         fun button(label: String, description: String, click: () -> Unit) {
             val backgroundShape = GradientDrawable().apply { setColor(PANEL); cornerRadius = dp(20).toFloat() }
-            val view = TextView(this).apply {
+            val view = TextView(windowContext).apply {
                 text = label
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
