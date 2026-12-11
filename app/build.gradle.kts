@@ -11,6 +11,7 @@ android {
         val sideBySide = providers.gradleProperty("desktopSideBySide").orNull == "true"
         applicationId = if (sideBySide) "com.surafel.audio.desktop.tv" else "com.surafel.audio"
         manifestPlaceholders["audioAppLabel"] = if (sideBySide) "Audio Desk TV" else "Audio"
+        manifestPlaceholders["deskHomeLabel"] = if (sideBySide) "Audio Desk TV" else "Audio Desk"
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35

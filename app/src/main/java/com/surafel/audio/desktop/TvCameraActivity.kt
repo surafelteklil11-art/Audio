@@ -16,6 +16,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
 import androidx.camera.core.ImageCapture
@@ -38,6 +39,10 @@ class TvCameraActivity : DesktopPage() {
     private lateinit var flip: TextView
     private var provider: ProcessCameraProvider? = null
     private var capture: ImageCapture? = null
+    private var boundPreview: Preview? = null
+    private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) start() else denied()
+    }
     private var front = false
     private var saving = false
     private var generation = 0
@@ -81,15 +86,8 @@ class TvCameraActivity : DesktopPage() {
             shutter.isEnabled = live && !saving && capture != null
         }
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) start()
-        else if (state == null) requestPermissions(arrayOf(Manifest.permission.CAMERA), 91)
+        else if (state == null) permissionRequest.launch(Manifest.permission.CAMERA)
         else denied()
-    }
-
-    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, result: IntArray) {
-        super.onRequestPermissionsResult(code, permissions, result)
-        if (code == 91) {
-            if (result.firstOrNull() == PackageManager.PERMISSION_GRANTED) start() else denied()
-        }
     }
 
     private fun denied() {
@@ -98,7 +96,7 @@ class TvCameraActivity : DesktopPage() {
         status.setOnClickListener {
             if (!shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
                 startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
-            } else requestPermissions(arrayOf(Manifest.permission.CAMERA), 91)
+            } else permissionRequest.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -130,7 +128,9 @@ class TvCameraActivity : DesktopPage() {
     private fun bind() {
         val source = provider ?: return
         val owner = ++generation
-        source.unbindAll()
+        boundPreview?.let { source.unbind(it) }
+        capture?.let { source.unbind(it) }
+        boundPreview = null
         capture = null
         shutter.isEnabled = false
         show("Starting camera…")
@@ -150,6 +150,7 @@ class TvCameraActivity : DesktopPage() {
             val useCases = UseCaseGroup.Builder().addUseCase(preview).addUseCase(photo)
             finder.viewPort?.let { useCases.setViewPort(it) }
             val camera = source.bindToLifecycle(this, which, useCases.build())
+            boundPreview = preview
             capture = photo
             camera.cameraInfo.cameraState.observe(this) { current ->
                 if (owner == generation && current.error != null) show("Camera busy or unavailable. Close other camera apps and reopen TV Camera.")

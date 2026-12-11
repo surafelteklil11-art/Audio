@@ -52,7 +52,7 @@
             android:label="Audio Desktop" android:resizeableActivity="true"
             android:documentLaunchMode="intoExisting" android:taskAffinity="${applicationId}.desktop" />
         <activity android:name=".desktop.DesktopHomeActivity" android:exported="true"
-            android:label="Audio Desk" android:taskAffinity="${applicationId}.deskhome" android:excludeFromRecents="true">
+            android:label="${deskHomeLabel}" android:taskAffinity="${applicationId}.deskhome" android:excludeFromRecents="true">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </activity>
         <activity android:name=".desktop.DesktopBrowserActivity" android:exported="false" android:resizeableActivity="true"

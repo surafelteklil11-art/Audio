@@ -111,6 +111,10 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
         rail.block(action("Apps", true) { changePage(true) }, 4)
         barSetup = action("Keep apps wide") { askBarPermission() }
         rail.block(barSetup, 4)
+        rail.block(action("TV fit") {
+            val fit = Intent(this, TvScreenFitActivity::class.java).putExtra(DesktopRoutes.TARGET, target)
+            DesktopRoutes.start(this, target, fit)?.let(::message)
+        }, 4)
         lateinit var more: TextView
         more = action("•••") { options(more) }.apply { contentDescription = "Desktop options" }
         rail.block(more, 4)
@@ -202,10 +206,6 @@ class DesktopWorkspaceActivity : DesktopPage(), DisplayManager.DisplayListener {
 
     private fun options(anchor: View) {
         PopupMenu(this, anchor).apply {
-            menu.add("TV screen fit").setOnMenuItemClickListener {
-                startActivity(android.content.Intent(this@DesktopWorkspaceActivity, TvScreenFitActivity::class.java).putExtra(DesktopRoutes.TARGET, target))
-                true
-            }
             menu.add("Manage pinned apps").setOnMenuItemClickListener { managePins(); true }
             if (DesktopRoutes.layouts(this@DesktopWorkspaceActivity).size > 1) {
                 menu.add("App layout · ${catalog.layout.label}").setOnMenuItemClickListener { chooseLayout(); true }
