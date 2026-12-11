@@ -119,12 +119,25 @@ class DesktopBrowserActivity : DesktopPage() {
         divider = View(this).apply {
             contentDescription = "Resize browser windows"
             setBackgroundColor(EDGE)
-            setOnTouchListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_MOVE && panes.width > 0) {
-                    val origin = IntArray(2)
-                    panes.getLocationOnScreen(origin)
-                    leftShare = ((event.rawX - origin[0]) / panes.width).coerceIn(.2f, .8f)
-                    resize()
+            var startX = 0f
+            var startShare = .5f
+            setOnTouchListener { handle, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        startX = event.rawX
+                        startShare = leftShare
+                        handle.parent.requestDisallowInterceptTouchEvent(true)
+                    }
+                    MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                        val available = (panes.width - handle.width).coerceAtLeast(1)
+                        leftShare = (startShare + (event.rawX - startX) / available).coerceIn(.2f, .8f)
+                        resize()
+                        if (event.actionMasked == MotionEvent.ACTION_UP) {
+                            handle.parent.requestDisallowInterceptTouchEvent(false)
+                            if (kotlin.math.abs(event.rawX - startX) < dp(3)) handle.performClick()
+                        }
+                    }
+                    MotionEvent.ACTION_CANCEL -> handle.parent.requestDisallowInterceptTouchEvent(false)
                 }
                 true
             }

@@ -160,31 +160,30 @@ class DesktopDeviceTest {
                 }
                 found
             }
-            var start = Point()
             var oldWidth = 0
             browser.onActivity { b ->
-                val left = descendants(b.window.decorView).filterIsInstance<android.webkit.WebView>().first()
-                val handle = descendants(b.window.decorView).first { it.contentDescription == "Resize browser windows" }
-                val at = IntArray(2)
-                handle.getLocationOnScreen(at)
-                start = Point(at[0] + handle.width/2, at[1] + handle.height/2)
-                oldWidth = left.width
+                oldWidth = descendants(b.window.decorView).filterIsInstance<android.webkit.WebView>().first().width
             }
             var nextSwipe = 0L
             await("divider widens the first browser window") {
-                // Android may show its one-time fullscreen tutorial after the page has loaded.
                 val activeWindow = instrumentation.uiAutomation.rootInActiveWindow
-                if (activeWindow?.packageName == "android" &&
+                if (activeWindow?.packageName?.toString() == "android" &&
                     activeWindow.findAccessibilityNodeInfosByText("Viewing full screen").isNotEmpty()) {
                     activeWindow.findAccessibilityNodeInfosByText("Got it").firstOrNull()
                         ?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
                     return@await false
                 }
+                val start = Point()
                 var resized = false
                 browser.onActivity { b ->
-                    resized = descendants(b.window.decorView).filterIsInstance<android.webkit.WebView>().first().width > oldWidth * 1.15
+                    val left = descendants(b.window.decorView).filterIsInstance<android.webkit.WebView>().first()
+                    resized = left.width > oldWidth * 1.15
+                    val handle = descendants(b.window.decorView).first { it.contentDescription == "Resize browser windows" }
+                    val pos = IntArray(2)
+                    handle.getLocationOnScreen(pos)
+                    start.set(pos[0] + handle.width/2, pos[1] + handle.height/2)
                 }
-                if (!resized && activeWindow?.packageName == ctx.packageName && SystemClock.uptimeMillis() >= nextSwipe) {
+                if (!resized && activeWindow?.packageName?.toString() == ctx.packageName && SystemClock.uptimeMillis() >= nextSwipe) {
                     shell("input -d 0 swipe ${start.x} ${start.y} ${start.x + oldWidth/3} ${start.y} 360")
                     nextSwipe = SystemClock.uptimeMillis() + 1000
                 }
@@ -228,9 +227,9 @@ class DesktopDeviceTest {
                         content.getLocationOnScreen(at)
                         val bottom = at[1] + content.height
                         val screen = DesktopRoutes.physicalSize(DesktopRoutes.display(a, 0)!!)
-                        val priorBar = a.dp(54)
-                        fitted = screen == Point(1280,720) && top == 0 && kotlin.math.abs(strip.height * 4 - priorBar) <= 2 && bottom == screen.y
-                        if (fitted) report("16:9 mirror on a 720x1612 phone canvas: 1280x720. Clock ${strip.height}px / former ${priorBar}px. Bottom gap ${screen.y - bottom}px.")
+                        val priorBand = (720.0 - 1280.0 * 720 / 1612) / 2
+                        fitted = screen == Point(1280,720) && top == 0 && kotlin.math.abs(strip.height * 4 - priorBand) <= 2 && bottom == screen.y
+                        if (fitted) report("16:9 mirror on a 720x1612 phone canvas: 1280x720. Clock ${strip.height}px / original letterbox ${priorBand.toInt()}px. Bottom gap ${screen.y - bottom}px.")
                     }
                     fitted
                 }

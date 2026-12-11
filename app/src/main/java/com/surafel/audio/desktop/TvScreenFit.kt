@@ -1,7 +1,6 @@
 package com.surafel.audio.desktop
 
 import android.app.Activity
-import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.util.TypedValue
@@ -17,10 +16,22 @@ import androidx.core.view.WindowInsetsControllerCompat
 import kotlin.math.roundToInt
 
 internal object TvScreenFit {
-    // The previous taskbar occupied 48dp for controls plus 3dp of padding on each edge.
-    fun stripHeight(context: Context) = (54f * context.resources.displayMetrics.density / 4).roundToInt()
+    fun stripHeight(activity: Activity): Int {
+        val compact = (54f * activity.resources.displayMetrics.density / 4).roundToInt()
+        val id = DesktopRoutes.current(activity)
+        val display = DesktopRoutes.display(activity, id) ?: return compact
+        if (id != android.view.Display.DEFAULT_DISPLAY) return compact
+        val panel = display.mode
+        val original = TvSizeSession.originalPixels(activity) ?: DisplayPixels(panel.physicalWidth, panel.physicalHeight)
+        val logical = DesktopRoutes.physicalSize(display)
+        val tvHeight = minOf(logical.x, logical.y)
+        // At matched horizontal edges, each original receiver margin is half the unused height.
+        val sourceAspect = maxOf(original.width, original.height).toDouble() / minOf(original.width, original.height)
+        val quarter = (tvHeight * (1.0 - (16.0 / 9.0) / sourceAspect) / 8.0).roundToInt()
+        return if (quarter > 0) quarter.coerceAtLeast(1) else compact
+    }
 
-    fun clockStrip(context: Context, displayName: String): View {
+    fun clockStrip(context: Activity, displayName: String): View {
         val height = stripHeight(context)
         return LinearLayout(context).apply {
             contentDescription = "Desktop clock strip"

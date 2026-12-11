@@ -20,6 +20,7 @@ internal object TvSizeSession {
     private var busy = false
     private var endRequested = false
     private fun prefs(context: Context) = context.getSharedPreferences("tv_size_session", Context.MODE_PRIVATE)
+    fun originalPixels(context: Context) = prefs(context).getString("source", null)?.let(DisplayPixels::parse)
     fun previous(context: Context): String? = prefs(context).getString("previous", null)
     fun available() = Build.VERSION.SDK_INT >= 26 && runCatching {
         Shizuku.pingBinder() && !Shizuku.isPreV11() && Shizuku.getVersion() >= 13
@@ -90,7 +91,7 @@ internal object TvSizeSession {
         val effective = DisplayPixels.parse(override) ?: physical
         val target = effective.forTv().toString()
         if (target == effective.toString()) return "The phone already sends a 16∶9 frame."
-        if (!prefs.edit().putString("previous", override).putString("target", target).commit())
+        if (!prefs.edit().putString("previous", override).putString("source", effective.toString()).putString("target", target).commit())
             return "The original phone size could not be saved."
         if (!service.applyProfile(override, owner)) {
             if (service.restoreProfile(target, override)) prefs.edit().clear().commit()
